@@ -108,21 +108,74 @@ export const unifiedSearch = async (req, res, next) => {
   }
 };
 
-// DAA Engine Autocomplete API
+// DAA Engine Autocomplete API: Smart Search Suggestions
 export const searchAutocomplete = async (req, res, next) => {
   try {
-    const { prefix } = req.query;
+    // 1. Receive user input from 'q' or 'prefix' query parameter
+    const rawInput = req.query.q || req.query.prefix || '';
 
-    if (!prefix || !prefix.trim()) {
-      return res.status(200).json({ success: true, suggestions: [] });
+    // 2. Validate and normalize the input
+    if (!rawInput || typeof rawInput !== 'string') {
+      return res.status(200).json({
+        success: true,
+        suggestions: [],
+      });
     }
 
-    const suggestions = searchEngine.autocomplete(prefix.trim(), 8);
+    const cleanPrefix = rawInput.trim().toLowerCase();
+    if (cleanPrefix.length === 0) {
+      return res.status(200).json({
+        success: true,
+        suggestions: [],
+      });
+    }
 
+    // 3. Call existing Trie autocomplete function in DAA Engine
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 8, 1), 15);
+    const rawMatches = searchEngine.autocomplete(cleanPrefix, limit);
+
+    // 4. Retrieve matching suggestions and compile clean string list
+    const suggestionSet = new Set();
+
+    // Collect words directly matching prefix
+    for (const match of rawMatches) {
+      if (match.word && typeof match.word === 'string') {
+        const word = match.word.trim().toLowerCase();
+        if (word.startsWith(cleanPrefix)) {
+          suggestionSet.add(word);
+        }
+      }
+      // Also collect relevant associated phrases that start with prefix
+      if (Array.isArray(match.terms)) {
+        for (const term of match.terms) {
+          if (typeof term === 'string') {
+            const cleanTerm = term.trim().toLowerCase();
+            if (cleanTerm.startsWith(cleanPrefix) && cleanTerm.length <= 40) {
+              suggestionSet.add(cleanTerm);
+            }
+          }
+        }
+      }
+      if (suggestionSet.size >= limit) break;
+    }
+
+    // Fallback: if fewer than limit, include any match.word
+    if (suggestionSet.size < limit) {
+      for (const match of rawMatches) {
+        if (match.word && typeof match.word === 'string') {
+          suggestionSet.add(match.word.trim().toLowerCase());
+        }
+        if (suggestionSet.size >= limit) break;
+      }
+    }
+
+    const suggestions = Array.from(suggestionSet).slice(0, limit);
+
+    // 5. Return suggestions in JSON format
     return res.status(200).json({
       success: true,
-      prefix: prefix.trim(),
-      engine: 'DAA Trie Autocomplete',
+      query: cleanPrefix,
+      count: suggestions.length,
       suggestions,
     });
   } catch (err) {

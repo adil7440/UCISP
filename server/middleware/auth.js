@@ -69,3 +69,23 @@ export const requireFaculty = authorize('FACULTY');
 export const requireFacultyOrAdmin = authorize('FACULTY', 'ADMIN');
 export const requireStudent = authorize('STUDENT');
 
+// Optional authentication: sets req.user if valid token provided, but does not block if omitted
+export const optionalAuthenticate = async (req, res, next) => {
+  try {
+    let token = null;
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+      token = req.headers.authorization.split(' ')[1];
+    }
+    if (token) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'ucisp_default_jwt_secret');
+      const user = await User.findById(decoded.id).select('-passwordHash');
+      if (user && user.isActive) {
+        req.user = user;
+      }
+    }
+  } catch {
+    // Non-blocking for public or optional queries
+  }
+  next();
+};
+

@@ -43,6 +43,39 @@ class SearchEngine {
         this.indexFacultyProfile(fac);
       }
 
+      // 5. Pre-seed common academic campus keywords and phrases into Trie for instant autocomplete
+      const COMMON_CAMPUS_SEARCH_TERMS = [
+        'examination',
+        'exam timetable',
+        'exam results',
+        'extension',
+        'exam schedule',
+        'database management systems',
+        'design and analysis of algorithms',
+        'operating systems',
+        'computer networks',
+        'study material',
+        'faculty availability',
+        'faculty timetable',
+        'college events',
+        'hackathon registration',
+        'minor elective form',
+        'library schedule',
+        'academic calendar',
+        'placement circular',
+        'internship guidelines',
+      ];
+
+      for (const term of COMMON_CAMPUS_SEARCH_TERMS) {
+        this.trie.insert(term, term);
+        const subWords = term.split(' ');
+        for (const sw of subWords) {
+          if (sw.length > 2) {
+            this.trie.insert(sw, term);
+          }
+        }
+      }
+
       this.isInitialized = true;
       console.log(`[DAA Engine] Indexed ${this.invertedIndex.totalDocs} documents across notices, groups, and academic materials.`);
     } catch (err) {
@@ -69,6 +102,12 @@ class SearchEngine {
     for (const token of tokens) {
       this.trie.insert(token, notice.title);
     }
+    // Also index 2-word phrase bigrams from notice title into Trie
+    for (let i = 0; i < tokens.length - 1; i++) {
+      const bigram = `${tokens[i]} ${tokens[i + 1]}`;
+      this.trie.insert(bigram, notice.title);
+    }
+
     this.trie.insert(notice.category, notice.title);
     this.trie.insert(notice.department, notice.title);
   }
@@ -89,6 +128,10 @@ class SearchEngine {
     const tokens = this.invertedIndex.tokenize(`${group.groupName} ${group.subjectName}`);
     for (const token of tokens) {
       this.trie.insert(token, group.groupName);
+    }
+    for (let i = 0; i < tokens.length - 1; i++) {
+      const bigram = `${tokens[i]} ${tokens[i + 1]}`;
+      this.trie.insert(bigram, group.groupName);
     }
   }
 
